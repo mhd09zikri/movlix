@@ -31,6 +31,11 @@ class VideoPlayer {
 
     this.titleEl = document.getElementById('playerTitle');
     this.subtitleEl = document.getElementById('playerSubtitle');
+    this.belowTitleEl = document.getElementById('playerBelowTitle');
+    this.belowMetaEl = document.getElementById('playerBelowMeta');
+    this.belowSynopsisEl = document.getElementById('playerBelowSynopsis');
+    this.playerReviewsSection = document.getElementById('playerReviewsSection');
+    this.playerSimilarGrid = document.getElementById('playerSimilarGrid');
     this.scrubber = document.getElementById('playerScrubber');
     this.scrubberWrap = document.getElementById('scrubberWrap');
     this.scrubberTooltip = document.getElementById('scrubberTooltip');
@@ -220,6 +225,21 @@ class VideoPlayer {
 
     this.titleEl.textContent = movie.title;
     this.subtitleEl.textContent = `${movie.year} • ${movie.maturity} • ${movie.genres.join(', ')}`;
+    if (this.belowTitleEl) {
+      this.belowTitleEl.textContent = movie.title;
+      this.belowMetaEl.textContent = `${movie.year} • ${movie.maturity} • ${movie.genres.join(', ')} • ${movie.country || 'Amerika Serikat'}`;
+      this.belowSynopsisEl.textContent = movie.synopsis;
+    }
+    this.overlay.scrollTop = 0;
+    if (window.movlixApp && typeof window.movlixApp.renderReviewsInto === 'function' && this.playerReviewsSection) {
+      window.movlixApp.renderReviewsInto(this.playerReviewsSection, movie);
+    }
+    if (window.movlixApp && typeof window.movlixApp.renderSimilarInto === 'function' && this.playerSimilarGrid) {
+      window.movlixApp.renderSimilarInto(this.playerSimilarGrid, movie, (selectedMovie) => {
+        this.close();
+        window.movlixApp.openDetailModal(selectedMovie);
+      });
+    }
 
     document.body.classList.add('modal-open');
     this.overlay.classList.remove('hidden');

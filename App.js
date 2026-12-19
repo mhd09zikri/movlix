@@ -89,6 +89,7 @@ class MovlixApp {
     this.detailBackdrop = document.getElementById('detailBackdrop');
     this.detailTypeBadge = document.getElementById('detailTypeBadge');
     this.detailTitle = document.getElementById('detailTitle');
+    this.detailHeroGenres = document.getElementById('detailHeroGenres');
     this.detailPlayBtn = document.getElementById('detailPlayBtn');
     this.detailPlayLabel = document.getElementById('detailPlayLabel');
     this.detailTrailerBtn = document.getElementById('detailTrailerBtn');
@@ -104,9 +105,11 @@ class MovlixApp {
     this.detailSynopsis = document.getElementById('detailSynopsis');
     this.detailSourceBanner = document.getElementById('detailSourceBanner');
     this.detailCast = document.getElementById('detailCast');
+    this.detailCastList = document.getElementById('detailCastList');
     this.detailGenres = document.getElementById('detailGenres');
     this.detailCountry = document.getElementById('detailCountry');
     this.detailFormat = document.getElementById('detailFormat');
+    this.detailReviewsSection = document.getElementById('detailReviewsSection');
     this.detailSimilarGrid = document.getElementById('detailSimilarGrid');
 
     this.toastContainer = document.getElementById('toastContainer');
@@ -857,6 +860,11 @@ class MovlixApp {
     this.detailBackdrop.alt = movie.title;
     this.detailTypeBadge.textContent = movie.getTypeBadgeText();
     this.detailTitle.textContent = movie.title;
+    if (this.detailHeroGenres) {
+      this.detailHeroGenres.innerHTML = movie.genres
+        .map((g) => `<span class="detail-genre-tag">${g}</span>`)
+        .join('');
+    }
 
     const imdbDetail = movie.imdbRating
       ? `<span class="imdb-pill imdb-pill--solid">IMDb ★ ${movie.imdbRating.toFixed(1)}</span>`
@@ -873,6 +881,7 @@ class MovlixApp {
 
     this.detailSynopsis.textContent = movie.synopsis;
     this.detailCast.textContent = movie.cast;
+    this.renderCastList(movie.cast);
     this.detailGenres.textContent = movie.genres.join(', ');
     if (this.detailCountry) this.detailCountry.textContent = movie.country;
     this.detailFormat.textContent = movie.getFormatLabel();
@@ -901,9 +910,32 @@ class MovlixApp {
     this.detailDeleteBtn.classList.toggle('hidden', !movie.isUserUploaded);
     this.refreshDetailButtons();
 
+    if (this.detailReviewsSection) {
+      this.renderReviewsInto(this.detailReviewsSection, movie);
+    }
+
     // Similar movies
+    this.renderSimilarInto(this.detailSimilarGrid, movie, (sim) => this.openDetailModal(sim));
+
+    this.detailModal.classList.remove('hidden');
+    this.detailModal.scrollTop = 0;
+    document.body.classList.add('modal-open');
+  }
+
+  refreshDetailButtons() {
+    if (!this.currentDetailMovie) return;
+    const inList = this.storage.getMyList(this.activeProfile.id).includes(this.currentDetailMovie.id);
+    const liked = this.storage.getLikes(this.activeProfile.id).includes(this.currentDetailMovie.id);
+
+    this.detailMyListBtn.textContent = inList ? '✓ Tersimpan' : '+ Simpan';
+    this.detailMyListBtn.classList.toggle('is-active', inList);
+    this.detailLikeBtn.classList.toggle('is-active', liked);
+  }
+
+  renderSimilarInto(containerEl, movie, onSelect) {
+    if (!containerEl || !movie) return;
     const similar = this.catalog.getSimilarMovies(movie, 6);
-    this.detailSimilarGrid.innerHTML = '';
+    containerEl.innerHTML = '';
     similar.forEach((sim) => {
       const card = document.createElement('button');
       card.type = 'button';
@@ -923,22 +955,95 @@ class MovlixApp {
           <p class="similar-card__desc">${sim.synopsis}</p>
         </div>
       `;
-      card.addEventListener('click', () => this.openDetailModal(sim));
-      this.detailSimilarGrid.appendChild(card);
+      card.addEventListener('click', () => onSelect(sim));
+      containerEl.appendChild(card);
     });
-
-    this.detailModal.classList.remove('hidden');
-    document.body.classList.add('modal-open');
   }
 
-  refreshDetailButtons() {
-    if (!this.currentDetailMovie) return;
-    const inList = this.storage.getMyList(this.activeProfile.id).includes(this.currentDetailMovie.id);
-    const liked = this.storage.getLikes(this.activeProfile.id).includes(this.currentDetailMovie.id);
+  renderCastList(castInput) {
+    if (!this.detailCastList) return;
+    const rawList = Array.isArray(castInput)
+      ? castInput
+      : String(castInput || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
 
-    this.detailMyListBtn.textContent = inList ? '✓' : '+';
-    this.detailMyListBtn.classList.toggle('is-active', inList);
-    this.detailLikeBtn.classList.toggle('is-active', liked);
+    if (!rawList.length) {
+      this.detailCastList.innerHTML = '<p class="cast-empty">Informasi pemeran belum tersedia.</p>';
+      return;
+    }
+
+    this.detailCastList.innerHTML = rawList
+      .map((item) => {
+        const name = typeof item === 'string' ? item : item.name || 'Pemeran';
+        const role = typeof item === 'object' && item.role ? item.role : 'Pemeran';
+        const photoUrl = typeof item === 'object' ? item.photoUrl : '';
+        const initial = name.charAt(0).toUpperCase();
+
+        const avatarHtml = photoUrl
+          ? `<img src="${photoUrl}" alt="${name}" onerror="this.remove();" />`
+          : `<span>${initial}</span>`;
+
+        return `
+          <div class="cast-card" title="${name}">
+            <div class="cast-card__avatar" data-actor-name="${name}">${avatarHtml}</div>
+            <div class="cast-card__name">${name}</div>
+            <div class="cast-card__role">${role}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.detailCastList.querySelectorAll('.cast-card__avatar[data-actor-name]').forEach((el) => {
+      if (!el.querySelector('img')) {
+        this.loadActorPhoto(el.dataset.actorName, el);
+      }
+    });
+
+    if (!this.detailCastList.dataset.wheelBound) {
+      this.detailCastList.dataset.wheelBound = '1';
+      this.detailCastList.addEventListener(
+        'wheel',
+        (e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && this.detailCastList.scrollWidth > this.detailCastList.clientWidth) {
+            e.preventDefault();
+            this.detailCastList.scrollLeft += e.deltaY;
+          }
+        },
+        { passive: false }
+      );
+    }
+  }
+
+  async loadActorPhoto(name, containerEl) {
+    if (!name || !containerEl) return;
+    if (!this._actorPhotoCache) this._actorPhotoCache = new Map();
+
+    if (this._actorPhotoCache.has(name)) {
+      const cachedUrl = this._actorPhotoCache.get(name);
+      if (cachedUrl) {
+        containerEl.innerHTML = `<img src="${cachedUrl}" alt="${name}" onerror="this.parentElement.textContent='${name.charAt(0).toUpperCase()}'" />`;
+      }
+      return;
+    }
+
+    try {
+      const slug = encodeURIComponent(name.trim().replace(/\s+/g, '_'));
+      const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${slug}`);
+      if (!res.ok) {
+        this._actorPhotoCache.set(name, null);
+        return;
+      }
+      const data = await res.json();
+      const thumb = data?.thumbnail?.source || null;
+      this._actorPhotoCache.set(name, thumb);
+      if (thumb && containerEl.isConnected) {
+        containerEl.innerHTML = `<img src="${thumb}" alt="${name}" onerror="this.parentElement.textContent='${name.charAt(0).toUpperCase()}'" />`;
+      }
+    } catch {
+      this._actorPhotoCache.set(name, null);
+    }
   }
 
   closeDetailModal() {
@@ -978,9 +1083,73 @@ class MovlixApp {
       el.remove();
     }, 3000);
   }
+
+  renderReviewsInto(container, movie) {
+    const reviews = this.storage.getReviews(movie.id);
+    let selectedRating = 5;
+
+    container.innerHTML = `
+      <h3 class="reviews-section__title">💬 Ulasan Penonton (${reviews.length})</h3>
+      <form class="review-form">
+        <div class="review-form__top">
+          <span style="font-size:13px;color:#ccc;font-weight:600;">Beri Rating &amp; Ulasan (${this.activeProfile?.name || 'Penonton'})</span>
+          <div class="review-stars" role="radiogroup" aria-label="Rating Bintang">
+            ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="review-star-btn ${n <= selectedRating ? 'active' : ''}" data-star="${n}">★</button>`).join('')}
+          </div>
+        </div>
+        <textarea class="review-textarea" required placeholder="Tulis ulasan Anda tentang film ${movie.title}..."></textarea>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn btn-red btn-sm">Kirim Ulasan</button>
+        </div>
+      </form>
+      <div class="review-list">
+        ${reviews.length === 0
+          ? '<p class="review-empty">Belum ada ulasan. Jadilah yang pertama mengulas film ini!</p>'
+          : reviews.map((r) => `
+              <div class="review-card">
+                <div class="review-card__head">
+                  <span class="review-card__author">${r.author}</span>
+                  <span class="review-card__stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                </div>
+                <p class="review-card__text">${r.text.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>
+              </div>
+            `).join('')
+        }
+      </div>
+    `;
+
+    const starBtns = Array.from(container.querySelectorAll('.review-star-btn'));
+    starBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedRating = Number(btn.dataset.star);
+        starBtns.forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.star) <= selectedRating);
+        });
+      });
+    });
+
+    const form = container.querySelector('.review-form');
+    const textarea = container.querySelector('.review-textarea');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = textarea.value.trim();
+      if (!text) return;
+      this.storage.addReview(movie.id, {
+        author: this.activeProfile?.name || 'Penonton',
+        rating: selectedRating,
+        text
+      });
+      this.toast('Ulasan Anda berhasil ditambahkan!');
+      this.renderReviewsInto(container, movie);
+      if (this.detailReviewsSection && container !== this.detailReviewsSection && this.currentDetailMovie?.id === movie.id) {
+        this.renderReviewsInto(this.detailReviewsSection, movie);
+      }
+    });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   const app = new MovlixApp();
+  window.movlixApp = app;
   app.start();
 });

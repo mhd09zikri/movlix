@@ -17,7 +17,8 @@ class StorageService {
       MY_LIST: 'movlix_mylist_v1',
       LIKES: 'movlix_likes_v1',
       PROGRESS: 'movlix_progress_v1',
-      HERO_ID: 'movlix_hero_id_v1'
+      HERO_ID: 'movlix_hero_id_v1',
+      REVIEWS: 'movlix_reviews_v1'
     };
   }
 
@@ -229,5 +230,26 @@ class StorageService {
 
   setFeaturedHeroId(id) {
     if (id) localStorage.setItem(this.KEYS.HERO_ID, id);
+  }
+
+  getReviews(movieId) {
+    const map = this.readJSON(this.KEYS.REVIEWS, {});
+    return Array.isArray(map[movieId]) ? map[movieId] : [];
+  }
+
+  addReview(movieId, review) {
+    if (!movieId || !review) return [];
+    const map = this.readJSON(this.KEYS.REVIEWS, {});
+    const list = Array.isArray(map[movieId]) ? map[movieId] : [];
+    list.unshift({
+      id: `rev_${Date.now()}`,
+      author: review.author || 'Penonton',
+      rating: Number(review.rating) || 5,
+      text: (review.text || '').trim(),
+      createdAt: Date.now()
+    });
+    map[movieId] = list;
+    this.writeJSON(this.KEYS.REVIEWS, map);
+    return list;
   }
 }
